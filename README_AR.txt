@@ -1,6 +1,9 @@
-AURA LIVE - النسخة الآلية الكاملة (API-Football + Netlify Functions)
-=====================================================================
-تم تحويل الموقع إلى نظام آلي بالكامل لجلب وتحديث مباريات البطولات الست:
+AURA LIVE - النسخة الآلية الكاملة (API-Football + Cloudflare Pages Functions)
+================================================================================
+تم تحويل وظائف الخادم إلى Cloudflare Pages Functions عبر المسار:
+/matches (من الملف functions/matches.js)
+
+البطولات الست المفعّلة:
 1. الدوري السعودي (307)
 2. الدوري الإنجليزي الممتاز (39)
 3. الدوري الإيطالي (135)
@@ -8,18 +11,11 @@ AURA LIVE - النسخة الآلية الكاملة (API-Football + Netlify Fun
 5. دوري أبطال آسيا للنخبة (17, 988)
 6. دوري أبطال أوروبا (2)
 
-إعداد متغيرات البيئة في Netlify:
----------------------------------
-1. ارفع المشروع إلى GitHub واربطه بموقعك على Netlify.
-2. في لوحة Netlify افتح: Site configuration > Environment variables.
-3. أضف المتغير التالي:
-   - Key: API_FOOTBALL_KEY
+إعداد متغير البيئة في Cloudflare Pages:
+---------------------------------------
+1. ادخل إلى Cloudflare Dashboard > Workers & Pages > aura-live1.
+2. افتح Settings > Environment variables.
+3. أضف المتغير التالي (في Production و Preview):
+   - Variable name: API_FOOTBALL_KEY
    - Value: مفتاحك الخاص من API-Football
-4. أعد النشر (Trigger deploy > Clear cache and deploy site).
-
-مزايا التنفيذ:
---------------
-- إخفاء مفتاح API بالكامل داخل Netlify Functions.
-- تخزين مؤقت (Memory + CDN Cache + localStorage) لتقليل استهلاك الحصة وعرض آخر بيانات محفوظة عند تعذر الاتصال.
-- تحديث تلقائي كل 60 ثانية عند وجود مباريات مباشرة، ومراقبة تلقائية لتغير التاريخ بتوقيت الرياض.
-- دعم جميع حالات المباراة: لم تبدأ، مباشر، انتهت، تأجلت، أُلغيت.
+4. أعد النشر (Retry deployment).

@@ -10,6 +10,20 @@ const LEAGUE_IDS = {
   ucl: [2]
 };
 
+function jsonResponse(body, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+      "Cache-Control": "no-store",
+      ...extraHeaders
+    }
+  });
+}
+
 async function safeParseJson(res) {
   const rawText = await res.text();
   const contentType = (res.headers.get("content-type") || "").toLowerCase();
@@ -30,67 +44,73 @@ async function safeParseJson(res) {
   }
 }
 
-exports.handler = async (event) => {
-  const headers = {
-    "Content-Type": "application/json; charset=utf-8",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
-    "Cache-Control": "no-store"
-  };
+export async function onRequestOptions() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type"
+    }
+  });
+}
 
-  if (event.httpMethod === "OPTIONS") {
-    return { statusCode: 204, headers, body: "" };
+export async function onRequestGet(context) {
+  const key = (context.env?.API_FOOTBALL_KEY || "").trim();
+  const url = new URL(context.request.url);
+
+  if (url.searchParams.get("diag") === "1") {
+    return jsonResponse({
+      ok: true,
+      platform: "cloudflare-pages-functions",
+      route: "/api/matches",
+      hasApiKey: Boolean(key)
+    });
   }
 
-  const key = (process.env.API_FOOTBALL_KEY || "").trim();
   if (!key) {
-    return {
-      statusCode: 503,
-      headers,
-      body: JSON.stringify({
+    return jsonResponse(
+      {
         error: "MISSING_API_KEY",
-        message: "مفتاح API_FOOTBALL_KEY غير مضبوط في Environment Variables داخل Netlify."
-      })
-    };
+        message: "متغير البيئة API_FOOTBALL_KEY غير مضبوط في إعدادات Cloudflare Pages."
+      },
+      503
+    );
   }
 
   const date =
-    event.queryStringParameters?.date ||
+    url.searchParams.get("date") ||
     new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Riyadh" });
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return {
-      statusCode: 400,
-      headers,
-      body: JSON.stringify({
+    return jsonResponse(
+      {
         error: "INVALID_DATE",
         message: "صيغة التاريخ غير صحيحة. استخدم YYYY-MM-DD."
-      })
-    };
+      },
+      400
+    );
   }
 
-  const leagueParam = (event.queryStringParameters?.league || "all").toLowerCase();
+  const leagueParam = (url.searchParams.get("league") || "all").toLowerCase();
   const cacheKey = `${date}:${leagueParam}`;
   const cached = memoryCache.get(cacheKey);
   const now = Date.now();
 
   if (cached && now - cached.ts < CACHE_TTL_MS) {
-    return {
-      statusCode: 200,
-      headers: {
-        ...headers,
-        "Cache-Control": "public, max-age=60",
-        "Netlify-CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=300",
-        "X-Cache": "HIT"
-      },
-      body: JSON.stringify({
+    return jsonResponse(
+      {
         response: cached.response,
         results: cached.response.length,
         date,
         cached: true
-      })
-    };
+      },
+      200,
+      {
+        "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=300",
+        "X-Cache": "HIT"
+      }
+    );
   }
 
   try {
@@ -122,54 +142,48 @@ exports.handler = async (event) => {
     const merged = responses.flat();
     memoryCache.set(cacheKey, { ts: now, response: merged });
 
-    return {
-      statusCode: 200,
-      headers: {
-        ...headers,
-        "Cache-Control": "public, max-age=60",
-        "Netlify-CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=300",
-        "X-Cache": "MISS"
-      },
-      body: JSON.stringify({
+    return jsonResponse(
+      {
         response: merged,
         results: merged.length,
         date,
         cached: false
-      })
-    };
+      },
+      200,
+      {
+        "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=300",
+        "X-Cache": "MISS"
+      }
+    );
   } catch (err) {
     if (cached && Array.isArray(cached.response)) {
-      return {
-        statusCode: 200,
-        headers: {
-          ...headers,
-          "X-Cache": "STALE"
-        },
-        body: JSON.stringify({
+      return jsonResponse(
+        {
           response: cached.response,
           results: cached.response.length,
           date,
           stale: true,
           warning: "تعذر الاتصال الفوري بالمزود، تم عرض آخر بيانات محفوظة."
-        })
-      };
+        },
+        200,
+        { "X-Cache": "STALE" }
+      );
     }
 
     const msg = String(err?.message || "");
     const isHtml = msg.startsWith("HTML_RESPONSE_");
     const isRateLimit = /rate|limit|quota|429/i.test(msg);
 
-    return {
-      statusCode: isRateLimit ? 429 : 502,
-      headers,
-      body: JSON.stringify({
+    return jsonResponse(
+      {
         error: isHtml ? "UPSTREAM_HTML" : isRateLimit ? "RATE_LIMIT" : "UPSTREAM_ERROR",
         message: isHtml
-          ? "مزود البيانات أو الخادم أعاد صفحة HTML بدل JSON. تحقق من إعدادات Netlify Functions أو حالة المزود."
+          ? "مزود البيانات أو الخادم أعاد صفحة HTML بدل JSON. تحقق من إعدادات Cloudflare Pages Functions أو حالة المزود."
           : isRateLimit
           ? "تم الوصول إلى حد طلبات API المسموح حاليًا. يُعاد المحاولة تلقائيًا."
           : "تعذر جلب المباريات من مزود البيانات حاليًا."
-      })
-    };
+      },
+      isRateLimit ? 429 : 502
+    );
   }
-};
+}

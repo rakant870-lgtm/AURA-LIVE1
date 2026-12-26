@@ -58,12 +58,12 @@ async function load(silent=false){
   if(!silent)$('errorBox').hidden=true;
   $('lastUpdated').textContent='جاري التحديث...';
   try{
-    const r=await fetch('/.netlify/functions/matches?date='+encodeURIComponent(activeDate)+'&league='+encodeURIComponent(selected),{cache:'no-store'});
+    const r=await fetch('/api/matches?date='+encodeURIComponent(activeDate)+'&league='+encodeURIComponent(selected),{cache:'no-store'});
     const rawText=await r.text();
     const ct=(r.headers.get('content-type')||'').toLowerCase();
     const trimmed=rawText.trim();
     if(!ct.includes('application/json')||trimmed.startsWith('<!doctype')||trimmed.startsWith('<html')){
-      throw new Error('استجابة غير صالحة من الخادم (تم استلام HTML بدل JSON). تأكد من نشر Netlify Functions بشكل صحيح.');
+      throw new Error('استجابة غير صالحة من الخادم (تم استلام HTML بدل JSON). تأكد من نشر Cloudflare Pages Functions في مجلد functions/ بشكل صحيح.');
     }
     let d;
     try{d=JSON.parse(rawText);}catch{
